@@ -6,42 +6,42 @@ Upload a company pdf, ask a question, or request code: a planner splits the work
 ![Next.js 14](https://img.shields.io/badge/Next.js-14-black?logo=nextdotjs) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript) ![Supabase](https://img.shields.io/badge/Supabase-pgvector-3ecf8e?logo=supabase) ![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b-f55036) ![Gemini](https://img.shields.io/badge/Gemini-embeddings-4285f4?logo=google) ![Vercel](https://img.shields.io/badge/Deploy-Vercel-black?logo=vercel)
 ## Architecture
 ```text
- +-------------------------------------------------------------------------+
- | UI   upload.tsx · chat.tsx · thinking.tsx                               |
- +------------------------------------+------------------------------------+
-        POST /api/upload              |     POST /api/agent
-                  +-------------------+-------------------+
-                  v                                       v
- +---------------------------------+     +---------------------------------+
- | API · /api/upload               |     | API · /api/agent                |
- | zod · pdf <= 4 MB               |     | zod · 20 req/min/ip             |
- +---------------------------------+     +---------------------------------+
-                  v                                       v
- +---------------------------------+     +---------------------------------+
- | Ingest                          |     | Retrieval                       |
- | unpdf -> chunk 500/50           |  +--+ Gemini query embed              |
- | Gemini embed (1536)             |  |  | match_chunks top 5              |
- +---------------------------------+  |  +---------------------------------+
-                  v store             |                   v chunks
- +---------------------------------+  |  +---------------------------------+
- | Supabase                        |  |  | Planner · Groq json             |
- | documents + chunks (pgvector)   |  |  | explain/write_code/search_docs  |
- | company-docs pdf bucket         |  |  +---------------------------------+
- |                                 |  |                   v steps
- | match_chunks (top 5)            +<-+  +---------------------------------+
- |                                 |     | Executor · Groq                 +--+
- |                                 |     | tool loop + json formatter      |  |
- |                                 |     +---------------------------------+  |
- |                                 |                      v tool calls        |
- |                                 |     +---------------------------------+  |
- |                                 |     | MCP tools                       |  |
- | tools read / write              +<--->+ read_file · write_code          |  |
- |                                 |     | search_codebase (stub)          |  |
- +---------------------------------+     +---------------------------------+  |
-                                            answer + code + sources           |
- +-------------------------------------------------------------------------+  |
- | Chat UI   Thinking panel · code block · [p. N] sources                  +<-+
- +-------------------------------------------------------------------------+
+ ┌─────────────────────────────────────────────────────────────────────────┐
+ │ UI   upload.tsx, chat.tsx, thinking.tsx                                 │
+ └────────────────────────────────────┬────────────────────────────────────┘
+                                      │
+                  ┌───────────────────┴───────────────────┐
+                  ▼                                       ▼
+ ┌────────────────┴────────────────┐     ┌────────────────┴────────────────┐
+ │ API /api/upload                 │     │ API /api/agent                  │
+ │ zod, pdf <= 4 MB                │     │ zod, 20 req/min/ip              │
+ └────────────────┬────────────────┘     └────────────────┬────────────────┘
+                  ▼                                       ▼
+ ┌────────────────┴────────────────┐     ┌────────────────┴────────────────┐
+ │ Ingest                          │     │ Retrieval                       │
+ │ unpdf, chunk 500/50             │  ┌──┤ Gemini query embed              │
+ │ Gemini embed (1536)             │  │  │ match_chunks top 5              │
+ └────────────────┬────────────────┘  │  └────────────────┬────────────────┘
+                  ▼ store             │                   ▼ chunks
+ ┌────────────────┴────────────────┐  │  ┌────────────────┴────────────────┐
+ │ Supabase                        │  │  │ Planner, Groq json              │
+ │ documents + chunks (pgvector)   │  │  │ explain/write_code/search_docs  │
+ │ company docs bucket             │  │  └────────────────┬────────────────┘
+ │                                 │  │                   ▼ steps
+ │ match_chunks (top 5)            ├◄─┘  ┌────────────────┴────────────────┐
+ │                                 │     │ Executor, Groq                  ├──┐
+ │                                 │     │ tool loop + json formatter      │  │
+ │                                 │     └────────────────┬────────────────┘  │
+ │                                 │                      ▼ tool calls        │
+ │                                 │     ┌────────────────┴────────────────┐  │
+ │                                 │     │ MCP tools                       │  │
+ │ tools read / write              ├◄───►┤ read_file, write_code           │  │
+ │                                 │     │ search_codebase (stub)          │  │
+ └─────────────────────────────────┘     └─────────────────────────────────┘  │
+                                             answer + code + sources          │
+ ┌─────────────────────────────────────────────────────────────────────────┐  │
+ │ Chat UI   Thinking panel, code block, [p. N] sources                    ├◄─┘
+ └─────────────────────────────────────────────────────────────────────────┘
 ```
 ## How it works
 1. **PDF:** `components/upload.tsx` posts a pdf (4 MB max) to `POST /api/upload`; zod validates the `file` field, type and size.
