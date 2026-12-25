@@ -1,6 +1,5 @@
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-// groq no longer offers llama-3.3-70b for this key, so env can point at any model the key can use
-const DEFAULT_MODEL = 'openai/gpt-oss-120b';
+const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
 const MAX_ATTEMPTS = 3;
 
 export type ToolCall = {
@@ -80,6 +79,14 @@ export async function chat(messages: LlmMessage[], options: ChatOptions = {}): P
   }
 
   throw new Error('Groq chat failed after retries.');
+}
+
+export async function ask(prompt: string, context: string): Promise<string> {
+  const messages: LlmMessage[] = [
+    { role: 'system', content: 'Answer only from the supplied context. Cite relevant pages using [Page N].' },
+    { role: 'user', content: `Context:\n${context}\n\nQuestion:\n${prompt}` },
+  ];
+  return chatText(messages);
 }
 
 export async function chatText(messages: LlmMessage[], options: ChatOptions = {}): Promise<string> {

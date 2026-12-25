@@ -15,10 +15,8 @@ export type Source = { documentId: string; documentName: string; page: number };
 type MatchRow = {
   id: string;
   document_id: string;
-  document_name: string;
   content: string;
   page_number: number;
-  similarity: number;
 };
 
 const TOP_K = 5;
@@ -31,13 +29,25 @@ export async function retrieveChunks(question: string): Promise<RetrievedChunk[]
   });
   if (error) throw new Error(`Chunk search failed: ${error.message}`);
 
-  return ((data ?? []) as MatchRow[]).map((row) => ({
+  const rows = (data ?? []) as MatchRow[];
+  const documentIds = [...new Set(rows.map((row) => row.document_id))];
+  const names = new Map<string, string>();
+  if (documentIds.length) {
+    const { data: documents, error: documentsError } = await getSupabase()
+      .from('documents')
+      .select('id,name')
+      .in('id', documentIds);
+    if (documentsError) throw new Error(`Could not load document names: ${documentsError.message}`);
+    for (const document of documents ?? []) names.set(document.id, document.name);
+  }
+
+  return rows.map((row) => ({
     id: row.id,
     documentId: row.document_id,
-    documentName: row.document_name,
+    documentName: names.get(row.document_id) ?? 'Unknown document',
     content: row.content,
     pageNumber: row.page_number,
-    similarity: row.similarity,
+    similarity: 0,
   }));
 }
 

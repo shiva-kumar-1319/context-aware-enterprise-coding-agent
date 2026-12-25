@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { answerQuestion } from '@/lib/ai/groq';
+import { ask } from '@/lib/llm/client';
 import { checkRateLimit } from '@/lib/http/rate-limit';
 import { chatSchema, firstIssue } from '@/lib/http/schemas';
 import { retrieveChunks, toSources } from '@/lib/rag/retriever';
@@ -25,7 +25,10 @@ export async function POST(request: Request) {
     const chunks = await retrieveChunks(question);
     if (!chunks.length) return NextResponse.json({ answer: NO_CONTEXT, sources: [] });
 
-    const answer = await answerQuestion(question, chunks);
+    const context = chunks
+      .map((chunk) => `${chunk.documentName}, page ${chunk.pageNumber}\n${chunk.content}`)
+      .join('\n\n');
+    const answer = await ask(question, context);
     return NextResponse.json({ answer, sources: toSources(chunks) });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Chat request failed.';

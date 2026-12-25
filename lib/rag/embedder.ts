@@ -1,5 +1,5 @@
-const MODEL = process.env.GEMINI_EMBED_MODEL ?? 'gemini-embedding-2';
-const DIMENSIONS = 1536;
+const MODEL = process.env.GEMINI_EMBED_MODEL ?? 'text-embedding-004';
+const DIMENSIONS = 768;
 const BATCH_SIZE = 100;
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 

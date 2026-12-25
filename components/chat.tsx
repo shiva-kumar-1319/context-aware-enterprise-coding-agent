@@ -2,7 +2,9 @@
 
 import { useState, type FormEvent } from 'react';
 import { Thinking } from '@/components/thinking';
-import type { AgentIteration, AgentResponse, AgentSource } from '@/lib/agent/types';
+import type { AgentIteration, AgentSource } from '@/lib/agent/types';
+
+type ChatResponse = { answer?: string; sources?: AgentSource[]; error?: string };
 
 type Message = { role: 'user' | 'assistant'; content: string; sources?: AgentSource[]; code?: string; rounds?: AgentIteration[] };
 
@@ -20,16 +22,16 @@ export function Chat() {
     setQuestion('');
     setBusy(true);
     try {
-      const res = await fetch('/api/agent', {
+      const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: text }),
       });
-      const data = (await res.json()) as AgentResponse;
+      const data = (await res.json()) as ChatResponse;
       if (!res.ok) throw new Error(data.error ?? 'Agent request failed.');
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: data.answer ?? '', sources: data.sources ?? [], code: data.code, rounds: data.iterations ?? [] },
+        { role: 'assistant', content: data.answer ?? '', sources: data.sources ?? [] },
       ]);
     } catch (error) {
       const content = error instanceof Error ? error.message : 'Agent request failed.';
@@ -44,7 +46,7 @@ export function Chat() {
       <div className="messages">
         {messages.length === 0 && (
           <p className="empty">
-            Upload a pdf, then ask a question or request code. Open Thinking to see the planner steps and tool use.
+            Upload a pdf, then ask a question about the documents.
           </p>
         )}
         {messages.map((message, index) => (

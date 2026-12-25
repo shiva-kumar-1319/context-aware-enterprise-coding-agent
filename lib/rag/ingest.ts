@@ -1,4 +1,4 @@
-import { extractText, getDocumentProxy } from 'unpdf';
+import { PDFParse } from 'pdf-parse';
 import { createDocument, saveChunks, savePdf } from '@/lib/db/store';
 import { chunkText } from '@/lib/rag/chunker';
 import { embedTexts } from '@/lib/rag/embedder';
@@ -6,9 +6,13 @@ import { embedTexts } from '@/lib/rag/embedder';
 export type IngestedDocument = { id: string; name: string; pages: number; chunks: number };
 
 async function extractPages(pdf: Buffer): Promise<string[]> {
-  const doc = await getDocumentProxy(new Uint8Array(pdf));
-  const { text } = await extractText(doc, { mergePages: false });
-  return text;
+  const parser = new PDFParse({ data: new Uint8Array(pdf) });
+  try {
+    const result = await parser.getText();
+    return result.pages.map((page) => page.text);
+  } finally {
+    await parser.destroy();
+  }
 }
 
 export async function ingestPdf(file: File): Promise<IngestedDocument> {
