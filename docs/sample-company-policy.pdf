@@ -1,0 +1,70 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 8 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 9 0 R >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 10 0 R >>
+endobj
+8 0 obj
+<< /Length 588 >>
+stream
+BT /F1 18 Tf 72 740 Td (Acme Corporation - Employee Handbook) Tj ET
+BT /F1 12 Tf 72 710 Td (Document Purpose and Scope) Tj ET
+BT /F1 10 Tf 72 685 Td (This sample document supports testing document upload, retrieval,) Tj 0 -16 Td (semantic search, question answering, and source citations.) Tj ET
+BT /F1 12 Tf 72 620 Td (Remote Work Policy) Tj ET
+BT /F1 10 Tf 72 595 Td (Employees may work remotely up to three days each week.) Tj 0 -16 Td (Requests for additional remote days require manager approval.) Tj 0 -16 Td (Employees must be available during core hours from 10 AM to 4 PM.) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Length 677 >>
+stream
+BT /F1 18 Tf 72 740 Td (Security and Data Handling) Tj ET
+BT /F1 12 Tf 72 710 Td (Confidential Information) Tj ET
+BT /F1 10 Tf 72 685 Td (Customer records, employee records, passwords, and source code are) Tj 0 -16 Td (confidential. Information must be stored only in approved systems.) Tj 0 -16 Td (Sensitive documents must not be sent to personal email accounts.) Tj ET
+BT /F1 12 Tf 72 620 Td (Security Incidents) Tj ET
+BT /F1 10 Tf 72 595 Td (Suspected security incidents must be reported to security@acme.test) Tj 0 -16 Td (within one hour of discovery. Employees should preserve relevant evidence) Tj 0 -16 Td (and should not investigate the incident independently.) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Length 646 >>
+stream
+BT /F1 18 Tf 72 740 Td (Software Development Guidelines) Tj ET
+BT /F1 12 Tf 72 710 Td (Code Review Requirements) Tj ET
+BT /F1 10 Tf 72 685 Td (All production changes require at least two approvals. Automated tests) Tj 0 -16 Td (must pass before merging. Secrets must never be committed to source control.) Tj 0 -16 Td (Critical security fixes may receive an expedited one-review approval.) Tj ET
+BT /F1 12 Tf 72 620 Td (Incident Response Goal) Tj ET
+BT /F1 10 Tf 72 595 Td (For a severity-one incident, the response team should acknowledge the alert) Tj 0 -16 Td (within fifteen minutes and provide an initial update within thirty minutes.) Tj ET
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000253 00000 n 
+0000000323 00000 n 
+0000000449 00000 n 
+0000000524 00000 n 
+0000000651 00000 n 
+0000001290 00000 n 
+0000002018 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+2716
+%%EOF

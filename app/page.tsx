@@ -6,7 +6,6 @@ export default function Home() {
   return (
     <main>
       <header>
-        <p className="eyebrow">Day 2 · Planner-Executor Agent</p>
         <h1>Context-Aware Enterprise Coding Agent</h1>
         <p>
           Upload a company pdf, ask a question, or request code. A planner breaks down the work, an executor runs
