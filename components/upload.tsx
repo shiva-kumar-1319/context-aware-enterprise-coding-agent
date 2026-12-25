@@ -51,6 +51,7 @@ export function Upload() {
       role="button"
       tabIndex={0}
       aria-disabled={busy}
+      aria-busy={busy}
       onClick={() => !busy && inputRef.current?.click()}
       onKeyDown={onKeyDown}
       onDragOver={(event) => {
@@ -71,9 +72,16 @@ export function Upload() {
           event.target.value = '';
         }}
       />
-      <strong>{busy ? 'Indexing pdf…' : 'Drop a pdf here, or click to browse'}</strong>
-      <span>{busy ? 'Extracting, chunking and embedding.' : 'It gets stored so chat can search it.'}</span>
-      {status && <p className={`status ${status.tone}`}>{status.text}</p>}
+      <strong>
+        {busy && <span className="spinner" aria-hidden="true" />}
+        {busy ? 'Indexing pdf…' : 'Drop a pdf here, or click to browse'}
+      </strong>
+      <span>{(busy ? 'Extracting, chunking and embedding.' : 'It gets stored so chat can search it.') + ' Up to 4 MB.'}</span>
+      {status && (
+        <p className={`status ${status.tone}`} role={status.tone === 'error' ? 'alert' : 'status'}>
+          {status.text}
+        </p>
+      )}
     </div>
   );
 }

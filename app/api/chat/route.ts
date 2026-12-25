@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { answerQuestion } from '@/lib/ai/groq';
+import { checkRateLimit } from '@/lib/http/rate-limit';
+import { chatSchema, firstIssue } from '@/lib/http/schemas';
 import { retrieveChunks, toSources } from '@/lib/rag/retriever';
 
 export const runtime = 'nodejs';
@@ -8,11 +10,16 @@ const NO_CONTEXT =
   "I couldn't find anything about that in the uploaded documents. Try uploading a pdf or rephrasing the question.";
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { question?: unknown } | null;
-  const question = typeof body?.question === 'string' ? body.question.trim() : '';
-  if (!question || question.length > 2000) {
-    return NextResponse.json({ error: 'Send a question between 1 and 2000 characters.' }, { status: 400 });
+  const limited = checkRateLimit(request, 'chat');
+  if (limited) return limited;
+
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Send a json object with a question.' }, { status: 400 });
   }
+  const parsed = chatSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
+  const question = parsed.data.question;
 
   try {
     const chunks = await retrieveChunks(question);

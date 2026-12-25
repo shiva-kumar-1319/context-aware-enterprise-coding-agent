@@ -64,13 +64,14 @@ export function Chat() {
           </div>
         ))}
         {busy && (
-          <div className="bubble assistant">
-            <p>Planning and running tools…</p>
+          <div className="bubble assistant loading" role="status" aria-live="polite">
+            <span className="spinner" aria-hidden="true" />
+            <span>Planning and running tools…</span>
           </div>
         )}
       </div>
 
-      <form onSubmit={ask}>
+      <form onSubmit={ask} aria-busy={busy}>
         <input
           value={question}
           onChange={(event) => setQuestion(event.target.value)}

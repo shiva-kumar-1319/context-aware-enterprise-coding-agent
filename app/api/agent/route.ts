@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { executePlan, forceFinalAnswer } from '@/lib/agent/executor';
 import { planRequest } from '@/lib/agent/planner';
 import type { AgentIteration, ExecutionResult } from '@/lib/agent/types';
+import { checkRateLimit } from '@/lib/http/rate-limit';
+import { agentSchema, firstIssue } from '@/lib/http/schemas';
 import { retrieveChunks, toSources } from '@/lib/rag/retriever';
 
 export const runtime = 'nodejs';
@@ -11,12 +13,16 @@ export const maxDuration = 60;
 const MAX_ITERATIONS = 3;
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { question?: unknown; request?: unknown } | null;
-  const raw = body?.question ?? body?.request;
-  const question = typeof raw === 'string' ? raw.trim() : '';
-  if (!question || question.length > 2000) {
-    return NextResponse.json({ error: 'Send a question between 1 and 2000 characters.' }, { status: 400 });
+  const limited = checkRateLimit(request, 'agent');
+  if (limited) return limited;
+
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Send a json object with a question.' }, { status: 400 });
   }
+  const parsed = agentSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: firstIssue(parsed.error) }, { status: 400 });
+  const question = parsed.data.question ?? parsed.data.request ?? '';
 
   try {
     const chunks = await retrieveChunks(question);
