@@ -1,5 +1,14 @@
 # Context-Aware Enterprise Coding Agent
 
+![Next.js](https://img.shields.io/badge/Next.js_14-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=white)
+![pgvector](https://img.shields.io/badge/pgvector-336791)
+![Groq](https://img.shields.io/badge/Groq-F55036)
+![Gemini](https://img.shields.io/badge/Gemini-4285F4?logo=googlegemini&logoColor=white)
+![pdf-parse](https://img.shields.io/badge/pdf--parse-EF4444)
+
 Upload company PDFs and receive document-grounded answers with cited source pages.
 
 ## Setup
