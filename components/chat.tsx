@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { Thinking } from '@/components/thinking';
+import type { AgentIteration, AgentResponse, AgentSource } from '@/lib/agent/types';
 
-type Source = { documentId: string; documentName: string; page: number };
-type Message = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
-type ChatResponse = { answer?: string; sources?: Source[]; error?: string };
+type Message = { role: 'user' | 'assistant'; content: string; sources?: AgentSource[]; code?: string; rounds?: AgentIteration[] };
 
 export function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -20,19 +20,19 @@ export function Chat() {
     setQuestion('');
     setBusy(true);
     try {
-      const res = await fetch('/api/chat', {
+      const res = await fetch('/api/agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: text }),
       });
-      const data = (await res.json()) as ChatResponse;
-      if (!res.ok) throw new Error(data.error ?? 'Chat request failed.');
+      const data = (await res.json()) as AgentResponse;
+      if (!res.ok) throw new Error(data.error ?? 'Agent request failed.');
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: data.answer ?? '', sources: data.sources ?? [] },
+        { role: 'assistant', content: data.answer ?? '', sources: data.sources ?? [], code: data.code, rounds: data.iterations ?? [] },
       ]);
     } catch (error) {
-      const content = error instanceof Error ? error.message : 'Chat request failed.';
+      const content = error instanceof Error ? error.message : 'Agent request failed.';
       setMessages((prev) => [...prev, { role: 'assistant', content }]);
     } finally {
       setBusy(false);
@@ -43,11 +43,15 @@ export function Chat() {
     <div className="chat">
       <div className="messages">
         {messages.length === 0 && (
-          <p className="empty">Upload a pdf, then ask anything about it. Answers cite the page they came from.</p>
+          <p className="empty">
+            Upload a pdf, then ask a question or request code. Open Thinking to see the planner steps and tool use.
+          </p>
         )}
         {messages.map((message, index) => (
           <div key={index} className={`bubble ${message.role}`}>
+            {message.rounds && <Thinking rounds={message.rounds} />}
             <p>{message.content}</p>
+            {message.code && <pre className="code"><code>{message.code}</code></pre>}
             {message.sources && message.sources.length > 0 && (
               <ul className="sources">
                 {message.sources.map((source) => (
@@ -61,7 +65,7 @@ export function Chat() {
         ))}
         {busy && (
           <div className="bubble assistant">
-            <p>Searching the documents…</p>
+            <p>Planning and running tools…</p>
           </div>
         )}
       </div>
@@ -70,7 +74,7 @@ export function Chat() {
         <input
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Ask a question about your documents"
+          placeholder="Ask about the documents or request code"
           aria-label="Question"
           maxLength={2000}
           disabled={busy}

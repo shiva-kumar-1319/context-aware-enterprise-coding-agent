@@ -5,9 +5,12 @@ export default function Home() {
   return (
     <main>
       <header>
-        <p className="eyebrow">Day 1 · Document Q&amp;A</p>
+        <p className="eyebrow">Day 2 · Planner-Executor Agent</p>
         <h1>Context-Aware Enterprise Coding Agent</h1>
-        <p>Upload a company pdf, ask a question, and get an answer that cites the page it came from.</p>
+        <p>
+          Upload a company pdf, ask a question, or request code. A planner breaks down the work, an executor runs
+          tools, and answers cite the page they came from.
+        </p>
       </header>
 
       <section>
@@ -16,7 +19,7 @@ export default function Home() {
       </section>
 
       <section>
-        <h2>2. Ask the documents</h2>
+        <h2>2. Ask or build with the documents</h2>
         <Chat />
       </section>
     </main>
