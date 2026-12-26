@@ -1,116 +1,120 @@
 # Context-Aware Enterprise Coding Agent
 
-Turn company PDFs into a private, cited knowledge base with streaming answers and a tool-using coding agent.
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-3178C6?logo=typescript&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-14.2.35-111111?logo=nextdotjs)
+![React](https://img.shields.io/badge/React-18.3.1-20232A?logo=react)
+![Node.js](https://img.shields.io/badge/Node.js-24.x-417E38?logo=nodedotjs&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4.19-0369A1?logo=tailwindcss&logoColor=white)
+![Supabase JS](https://img.shields.io/badge/Supabase_JS-2.121.0-14532D?logo=supabase)
+![MCP SDK](https://img.shields.io/badge/MCP_SDK-1.32.3-262626?logo=modelcontextprotocol)
+![PDF Parse](https://img.shields.io/badge/pdf--parse-2.4.5-B91C1C?logo=files)
+![Upstash](https://img.shields.io/badge/Upstash_Ratelimit-2.2.4-065F46?logo=upstash)
+![Zod](https://img.shields.io/badge/Zod-4.6.7-3068B7?logo=zod)
 
-## the problem
+**Turn a company policy into a cited answer or a working code change.** Upload a PDF, ask which rule applies, then have the agent implement that rule in a private workspace.
 
-Company knowledge is trapped in PDFs, and generic chatbots answer from memory instead of the source. Teams need answers grounded in their own documents with page-level citations and strict per-user isolation. They also need an agent that can inspect and write code in a workspace without exposing the host filesystem.
+[Open the live app](https://shiva-gamma-orcin.vercel.app) · [Sample policy](public/orion-release-policy.pdf) · [Benchmarks](#benchmarks) · [Architecture](#architecture) · [Setup](#setup)
 
-## how it works
+## Try it
 
-1. **Sign in with a magic link.** Supabase Auth emails a one-time link and the browser keeps the session JWT. Every API request sends `Authorization: Bearer <jwt>`; the server validates it with `auth.getUser`, then creates a request-scoped Supabase client carrying that JWT so Postgres RLS enforces `owner_id = auth.uid()`.
-2. **Upload a PDF (up to 4 MB).** `pdf-parse` extracts text page by page; each page is chunked at 500 words with 50 words of overlap so every chunk carries its page number.
-3. **Embed before writing.** Gemini `gemini-embedding-2` (768 dimensions) embeds all chunks before any database or storage write, so a missing API key never leaves half-indexed rows. The document row, chunks, and private `company-docs` PDF are then stored under the owner's folder.
-4. **Ask a question.** `/api/chat` applies an Upstash Redis sliding-window limit (20 requests/minute) and checks auth. It embeds the question, calls `match_chunks` for the top 5 chunks by cosine distance, and drops every chunk with distance `>= 0.35`.
-5. **Stream a grounded answer.** If no chunk passes the threshold the server emits a fixed `NO_CONTEXT` fallback instead of letting the model guess. Otherwise Groq streams tokens over SSE (`token` events), followed by a `final` event with source document names and pages. The prompt requires inline `[p. N]` citations.
-6. **Run the agent path.** `/api/agent` runs a planner that writes up to 5 steps, an executor that calls real MCP tools, and a formatter. Up to 3 planner-executor rounds run before a forced final answer. Tool failures return `{ ok: false }` so the loop records them and continues, and every MCP path is confined to the agent workspace by a path-traversal guard.
-7. **Retry safely.** Groq and Gemini requests retry up to 3 times on 429/5xx, honoring `Retry-After` (or the provider's "try again in" hint) capped at 15 seconds.
+1. Sign in by email and select **Add sample PDF**. This stores the fictional Orion policy in your account.
+2. In **Documents**, ask “How many approvals does an Orion release need?” Page 1 specifies two distinct reviewers.
+3. In **Coding agent**, ask “Write rollback.ts with a shouldRollback(errorPercent) function based on the Orion policy. Read it back and cite the rule.”
+4. Inspect the code and tool results. Page 2 says the rate must **exceed** 2%, so exactly 2% should return false. Copy any code you want to keep before the serverless workspace expires.
 
-## architecture
+## What I built
 
-```text
-Browser (Next.js app router, Tailwind)
-  │  magic link ──────────────► Supabase Auth (JWT)
-  │  Authorization: Bearer JWT
-  ├─ POST /api/upload ─► rate/auth ─► pdf-parse per page ─► chunk per page
-  │                                    └─► Gemini embeddings (embed before write)
-  │                                          └─► documents + chunks + Storage (RLS owner_id = auth.uid())
-  ├─ POST /api/chat (SSE) ─► rate/auth ─► embed query ─► match_chunks (top 5, distance < 0.35)
-  │                                          └─► NO_CONTEXT fallback OR Groq stream ─► token events ─► final sources
-  └─ POST /api/agent ─► rate/auth ─► planner ─► executor ─► MCP client ⇄ in-memory transport ⇄ MCP server
-                                                      │                                         ├─ read_file
-                                                      │                                         ├─ search_codebase
-                                                      │                                         └─ write_code (workspace-only)
-                                                      └─► formatter ─► JSON (up to 3 rounds, forced final)
+| Component | Implementation |
+| --- | --- |
+| [Document ingestion](lib/rag/ingest.ts) | Extract text by page, split into 500-word windows with 50-word overlap, embed before storing, and retain the original PDF in private storage. |
+| [Retrieval](lib/rag/retriever.ts) | Search PostgreSQL with pgvector cosine distance. Keep up to five matches below 0.35 and combine duplicate page references. |
+| [Document chat](lib/rag/answer.ts) | Stream tokens over server-sent events. Return a fixed response without calling the chat model when no evidence qualifies. Show retrieved pages separately from model-written citations. |
+| [Coding agent](lib/agent/run.ts) | Plan, execute and format results in up to three rounds. The MCP server provides file search, read and write tools. Generated code is displayed without running it on the host. |
+| [Access controls](supabase/schema.sql) | Validate Supabase sessions, scope rows and storage folders to the signed-in user, and isolate agent files by user ID. |
+| [Model routing](lib/llm/client.ts) | On HTTP 429, try a second Groq model before streaming starts. Skip exhausted models for the provider's retry window on that instance. |
 
-lib/llm (Groq) · lib/rag/embedder (Gemini + pgvector) · lib/db (Supabase) · lib/http/rate-limit (Upstash Redis) · lib/mcp (MCP SDK)
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Next.js • React workspace"] --> AUTH["Supabase Auth • verified user ID"]
+    AUTH --> UP["POST /api/upload"]
+    AUTH --> LIMIT["Chat and agent rate limit"]
+    LIMIT --> CHAT["POST /api/chat"]
+    LIMIT --> AG["POST /api/agent"]
+    UP --> PDF["Page extraction and chunking"]
+    UP --> STORE["Private PDF storage"]
+    PDF --> EMB["Gemini embedding 2 • 768 dimensions"]
+    EMB --> DB["PostgreSQL • pgvector • owner policies"]
+    CHAT --> RET["Embed query and retrieve evidence"]
+    AG --> RET
+    RET --> DB
+    RET --> QA["Chat • evidence check"]
+    QA --> EMPTY["No evidence • fixed response"]
+    QA --> STREAM["With evidence • streamed answer and pages"]
+    RET --> PLAN["Agent • planner and executor"]
+    PLAN <--> MCP["MCP • search / read / write"]
+    MCP --> FS["Per-user temporary workspace"]
+    PLAN --> FORMAT["Answer, code and tool outcomes"]
+    STREAM --> ROUTER["Groq • GPT-OSS 120B"]
+    PLAN --> ROUTER
+    ROUTER -->|HTTP 429| FALLBACK["Groq • GPT-OSS 20B"]
 ```
 
-## tech stack
+## Benchmarks
 
-![Next.js](https://img.shields.io/badge/Next.js-14.2.35-000000?logo=nextdotjs&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9.2-3178C6?logo=typescript&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4.19-06B6D4?logo=tailwindcss&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase_JS-2.121.0-3FCF8E?logo=supabase&logoColor=white)
-![pgvector](https://img.shields.io/badge/pgvector-0.8-336791)
-![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b-F55036)
-![Gemini](https://img.shields.io/badge/Gemini-gemini--embedding--2-4285F4?logo=googlegemini&logoColor=white)
-![pdf-parse](https://img.shields.io/badge/pdf--parse-2.4.5-EF4444)
-![Upstash](https://img.shields.io/badge/Upstash_Ratelimit-2.2.4-00E9A3?logo=upstash&logoColor=black)
-![MCP SDK](https://img.shields.io/badge/MCP_SDK-1.32.3-1F2937)
+| Test | Measured result | Scope |
+| --- | --- | --- |
+| [Handwritten retrieval set](eval/retrieval.json) | **80% top-1** (16/20), **85% top-5** (17/20) | Two sample PDFs, ten pages, 20 fixed questions |
+| [Synthetic retrieval set](eval/scale.json) | **97.5% top-1** (195/200), **99.5% top-5** (199/200) | 100 generated PDFs, 200 pages, 200 templated questions |
+| [Workspace load](eval/workspace.json) | **1,500 operations** in 452 ms, 110 ms p95 per three-operation round | 100 concurrent local workspaces, 500 verified reads after writes, 500 cross-owner attempts denied |
+| [Live Groq failover](eval/agent-check.json) | One 429 followed by seven successful fallback requests. Chat took 759 ms and the agent took 3,856 ms. | One supplied policy excerpt, streamed citation and verified saved comparison. All three MCP tools succeeded. |
+| [Automated tests](tests/core.test.ts) | **17 tests** including a 1,000-request simulated quota outage | Local tests with mocked provider errors. Only two upstream attempts during that sequential outage. |
 
-## benchmarks
+A retrieval hit means an expected document page appeared at the specified rank or better. Both retrieval runs use real Gemini vectors and exact in-memory cosine ranking. They measure page retrieval separately from generated answer quality and hosted database latency.
 
-Run date: pending · Chat model: `openai/gpt-oss-120b` · Embedding model: `gemini-embedding-2` (768 dims) · 20 fixed questions across 2 sample PDFs (`docs/sample-company-policy.pdf`, `docs/sample-engineering-runbook.pdf`).
+The synthetic set pairs ten fictional system names with ten service roles. Each PDF contains one release rule and one incident rule. Queries repeat the system and role names, which makes this an easier matching task than open-ended questions. The two datasets are not a before-and-after comparison. PDF generation and extraction took 710 ms, 400 embeddings took 308.9 s including quota pacing and retries, and local ranking took 65 ms for all 200 queries.
 
-> Benchmark execution is currently blocked: the configured Groq organization has reached its 100 requests/day limit. `eval/results.json` records this status and contains no fabricated metrics. Re-run `npm run eval` with a key from an available Groq organization to populate the table.
+The workspace test runs on one Windows machine with Node 24.16.0. Its p95 covers a write, read and rejected cross-owner read. The live agent check uses a single synthetic example and checks the saved TypeScript text without executing it. Inline citation formatting varied across trials. Retrieved pages remain visible in the UI.
 
-| Metric | Result | How it is measured |
-| --- | ---: | --- |
-| Precision@5 | blocked | Average share of top-5 chunks from the ground-truth document page(s); missing slots count as zero. |
-| LLM-judge groundedness | blocked | Share of answers judged fully supported by retrieved sources (or a valid no-context refusal). |
-| Citation accuracy | blocked | Share of emitted `[p. N]` citations that match the ground-truth page(s). |
-| Chat latency p50 / p95 | blocked | Retrieval + Groq SSE answer streaming per question. |
-| Agent average iterations | blocked | Mean planner-executor rounds per question (excluding forced final). |
-| Agent 3-round completion | blocked | Share of questions finished without a forced final answer. |
-| Agent tool success | blocked | Successful MCP tool calls. |
-| Indexing throughput | blocked | End-to-end PDF extract → per-page chunk → embed → store for a 30-page PDF. |
+## Setup
 
-The eval harness (`npm run eval`, `scripts/eval.ts`) calls the real Groq and Gemini APIs and writes `eval/results.json`. It mirrors `match_chunks` with an in-memory cosine index so the benchmark can run without seeding a Supabase project; the 30-page indexing run uses the same ingest pipeline on a generated PDF. The two-document fixture yields roughly one chunk per page, so single-page questions cap precision@5 at `0.20`. Groq calls are paced (`EVAL_GROQ_INTERVAL_MS`, default `6400`) so a free-tier 10 requests/minute limit does not abort the run; expect roughly 10–15 minutes for a full benchmark.
+1. Install Node.js 24 and run `npm ci`.
+2. On a **fresh** Supabase project, run [schema.sql](supabase/schema.sql) in SQL Editor. The [legacy upgrade](supabase/upgrade-legacy.sql) targets the specific empty legacy schema only. Do not run both.
+3. Enable email authentication and allow the exact production origin and `http://localhost:3000` in Supabase URL Configuration.
+4. Copy [.env.example](.env.example) to `.env.local` and set the variables below. Keep all secrets outside version control.
+5. Run `npm run dev` and open [localhost](http://localhost:3000). For Vercel, configure the same variables in project settings and deploy with Node 24.
 
-## setup
+| Configuration | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase project URL and public client key |
+| `GEMINI_API_KEY`, `GEMINI_EMBED_MODEL` | Embeddings, default `gemini-embedding-2`. Reindex documents if changing embedding models. |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_FALLBACK_MODEL` | Generation, default `openai/gpt-oss-120b` then `openai/gpt-oss-20b`. Set the fallback to an empty string to disable it. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional shared sliding window of 20 requests per minute per IP per route. Without both settings, limits are instance-local. |
+| `AGENT_WORKSPACE` | Local workspace root, default `.agent-workspace`. Vercel uses temporary storage. |
 
-1. **Create a free Supabase project.** Copy the Project URL and publishable/anon key from **Settings → API Keys**.
-2. **Run the schema.** Open **SQL Editor**, paste [`supabase/schema.sql`](supabase/schema.sql), and run it. It enables pgvector, creates `documents`/`chunks` with `owner_id`, adds `auth.uid()` RLS policies, creates the distance-returning `match_chunks`, and makes the private `company-docs` bucket with uploader-folder-only storage policies. Re-running the script resets `documents` and `chunks`.
-3. **Enable magic-link auth.** Under **Authentication → Providers → Email**, keep Email enabled and allow new users to sign up. Under **Authentication → URL Configuration**, set the Site URL to `http://localhost:3000` and add `http://localhost:3000/**` to redirect URLs. No passwords are stored by the app.
-4. **Get free API keys.**
-   - Supabase: Project URL + publishable/anon key (database, auth, storage).
-   - Gemini: API key from [Google AI Studio](https://aistudio.google.com/apikey) for embeddings.
-   - Groq: API key from [Groq Console](https://console.groq.com/keys) for chat.
-   - Upstash Redis: REST URL + token from [Upstash Console](https://console.upstash.com) for the shared rate limiter. Production requires both variables; local dev skips the limiter when they are empty.
-5. **Configure environment.** Copy `.env.example` to `.env.local` and fill in:
+## Reproduce the results
 
-   | Variable | Required | Notes |
-   | --- | --- | --- |
-   | `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL. |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Supabase publishable/anon key. |
-   | `GEMINI_API_KEY` | yes | Embeddings. |
-   | `GEMINI_EMBED_MODEL` | no | Defaults to `gemini-embedding-2`. |
-   | `GROQ_API_KEY` | yes | Chat and agent. |
-   | `GROQ_MODEL` | no | Defaults to `openai/gpt-oss-120b`. |
-   | `UPSTASH_REDIS_REST_URL` | production | Shared rate-limit store. |
-   | `UPSTASH_REDIS_REST_TOKEN` | production | Shared rate-limit store. |
-   | `AGENT_WORKSPACE` | no | Defaults to `.agent-workspace`; on Vercel use `/tmp/agent-workspace` since only `/tmp` is writable. |
+```bash
+npm test
+npm run typecheck
+npm run lint
+npm run build
+npm run eval:workspace
+```
 
-6. **Install and run.**
+The following commands consume API quota. Run them separately to reduce contention.
 
-   ```bash
-   npm install
-   npm run dev
-   ```
+| Command | What it measures |
+| --- | --- |
+| `npm run eval:retrieval` | Expected-page ranks on the fixed questions |
+| `npm run eval:scale` | Synthetic PDF extraction, batched embeddings and page retrieval |
+| `npm run eval:agent` | Streaming, provider status codes, MCP operations and a saved rollback condition |
+| `npm run eval` | Optional full generation and judge suite. The [last recorded run](eval/results.json) hit a provider quota, so aggregate groundedness and agent completion rates remain unmeasured. |
 
-   Open `http://localhost:3000`, sign in with a magic link, upload a PDF, then ask questions. Run `npm run eval` to regenerate `eval/results.json`; `npm run typecheck`, `npm run lint`, and `npm run build` match CI (`.github/workflows/ci.yml`).
+## Operating limits
 
-## demo
-
-![Demo placeholder](docs/demo.gif)
-
-> Placeholder: record a 20-second clip showing a magic-link sign-in, a PDF upload, and a streamed answer with cited sources, then save it as `docs/demo.gif`.
-
-## roadmap
-
-- OCR for scanned PDFs and table-aware extraction.
-- Hybrid keyword + vector retrieval and a reranker for multi-page questions.
-- Conversation memory and follow-up questions over the same document set.
-- Persist agent runs, evaluation history, and human feedback for reranking.
-- Deployment guide and a live hosted demo.
+- Text PDFs up to 4 MB. Scans need OCR first. Embeddings consume Gemini quota even when submitted in batches.
+- A fallback cannot add provider quota. If both models are unavailable, the app returns a retry message. A stream that has already started is never replayed.
+- The Vercel workspace is temporary. User-specific paths restrict filesystem tools, but the app does not provide an execution sandbox.
+- CI runs tests, type checks, lint and the production build on pushes to main and on pull requests.

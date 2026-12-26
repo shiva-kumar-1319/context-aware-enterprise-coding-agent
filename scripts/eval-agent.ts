@@ -10,7 +10,7 @@ export async function evaluateAgent(
   question: string,
   chunks: Awaited<ReturnType<typeof retrieveChunks>>,
 ): Promise<AgentDetail> {
-  const { iterations } = await runAgent(question, chunks);
+  const { iterations } = await runAgent(question, chunks, 'eval-user');
   return {
     // the forced finalization entry is not a planner-executor round
     rounds: iterations.filter((item) => item.status !== 'forced').length,

@@ -10,6 +10,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --import tsx --test tests/core.test.ts",
+    "eval:workspace": "node --import tsx scripts/workspace-load.ts",
+    "eval:agent": "node --env-file-if-exists=.env.local --env-file-if-exists=.env --import tsx scripts/check-agent.ts",
+    "eval:scale": "node --env-file-if-exists=.env.local --env-file-if-exists=.env --import tsx scripts/scale.ts",
+    "eval:retrieval": "node --env-file-if-exists=.env.local --env-file-if-exists=.env --import tsx scripts/retrieval.ts",
     "typecheck": "tsc --noEmit",
     "eval": "node --env-file-if-exists=.env.local --env-file-if-exists=.env --import tsx scripts/eval.ts"
   },

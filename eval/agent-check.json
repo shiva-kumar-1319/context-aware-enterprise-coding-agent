@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-26T09:35:36.241Z",
+  "calls": [
+    {
+      "model": "openai/gpt-oss-120b",
+      "status": 429
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "status": 200
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "status": 200
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "status": 200
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "status": 200
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "status": 200
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "status": 200
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "status": 200
+    }
+  ],
+  "tools": [
+    {
+      "name": "search_codebase",
+      "ok": true
+    },
+    {
+      "name": "write_code",
+      "ok": true
+    },
+    {
+      "name": "read_file",
+      "ok": true
+    }
+  ],
+  "streamedCitation": true,
+  "savedComparison": true,
+  "chatMs": 759,
+  "agentMs": 3856
+}

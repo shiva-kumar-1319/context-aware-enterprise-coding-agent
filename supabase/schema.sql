@@ -1,10 +1,7 @@
+-- Bootstrap a new project only. Existing tables cause a rollback.
+begin;
 create schema if not exists extensions;
 create extension if not exists vector with schema extensions;
-
--- setup resets app tables; documents and chunks are derived from uploaded pdfs
-drop function if exists public.match_chunks(extensions.vector, int);
-drop table if exists public.chunks;
-drop table if exists public.documents;
 
 create table public.documents (
   id uuid primary key default gen_random_uuid(),
@@ -91,3 +88,4 @@ grant select, insert, delete on public.documents, public.chunks to authenticated
 revoke execute on function public.match_chunks(extensions.vector, int) from public, anon;
 grant execute on function public.match_chunks(extensions.vector, int) to authenticated;
 grant usage on schema public, extensions to authenticated;
+commit;

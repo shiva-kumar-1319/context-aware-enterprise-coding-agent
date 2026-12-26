@@ -1,3 +1,4 @@
+import { publicError } from '@/lib/http/errors';
 import { NextResponse } from 'next/server';
 import { runAgent } from '@/lib/agent/run';
 import { requireUser } from '@/lib/http/auth';
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
 
   try {
     const chunks = await retrieveChunks(question, auth.supabase);
-    const { final, iterations } = await runAgent(question, chunks);
+    const { final, iterations } = await runAgent(question, chunks, auth.userId);
     return NextResponse.json({
       answer: final.answer,
       code: final.code,
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
       iterations,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Agent request failed.';
+    const message = publicError(error, 'Agent request failed.');
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

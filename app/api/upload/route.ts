@@ -1,3 +1,4 @@
+import { publicError } from '@/lib/http/errors';
 import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/http/auth';
 import { firstIssue, uploadSchema } from '@/lib/http/schemas';
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
     const document = await ingestPdf(parsed.data.file, auth.supabase, auth.userId);
     return NextResponse.json(document, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Upload failed.';
+    const message = publicError(error, 'Upload failed.');
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

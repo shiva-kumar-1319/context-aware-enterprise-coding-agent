@@ -7,7 +7,13 @@ const MAX_ITERATIONS = 3;
 
 export type AgentRun = { final: ExecutionResult; iterations: AgentIteration[] };
 
-export async function runAgent(request: string, chunks: RetrievedChunk[]): Promise<AgentRun> {
+import { inWorkspace } from '@/lib/mcp/tools';
+
+export function runAgent(request: string, chunks: RetrievedChunk[], owner: string): Promise<AgentRun> {
+  return inWorkspace(owner, () => executeRounds(request, chunks));
+}
+
+async function executeRounds(request: string, chunks: RetrievedChunk[]): Promise<AgentRun> {
   const iterations: AgentIteration[] = [];
   let notes = '';
   let final: ExecutionResult | null = null;

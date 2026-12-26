@@ -1,3 +1,4 @@
+import { publicError } from '@/lib/http/errors';
 import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/http/auth';
 import { checkRateLimit } from '@/lib/http/rate-limit';
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   try {
     chunks = await retrieveChunks(question, auth.supabase);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Chat request failed.';
+    const message = publicError(error, 'Chat request failed.');
     return NextResponse.json({ error: message }, { status: 500 });
   }
 
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
         await streamAnswer(question, chunks, (token) => controller.enqueue(formatSse('token', { token })));
         controller.enqueue(formatSse('final', { sources }));
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Chat request failed.';
+        const message = publicError(error, 'Chat request failed.');
         controller.enqueue(formatSse('error', { error: message }));
       } finally {
         controller.close();

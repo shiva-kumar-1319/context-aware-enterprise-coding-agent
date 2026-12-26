@@ -9,3 +9,6 @@ next-env.d.ts
 .DS_Store
 # agent write_code output stays local and out of git
 .agent-workspace
+
+.env*
+!.env.example

@@ -11,9 +11,13 @@ export function Upload({ token }: { token: string }) {
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
 
-  async function upload(file: File) {
+  async function upload(file?: File) {
     if (busy) return;
-    if (file.type !== 'application/pdf') {
+    if (file && file.size > 4 * 1024 * 1024) {
+      setStatus({ tone: 'error', text: 'Choose a PDF of 4 MB or less.' });
+      return;
+    }
+    if (file && file.type !== 'application/pdf') {
       setStatus({ tone: 'error', text: 'Only pdf files are supported.' });
       return;
     }
@@ -21,6 +25,11 @@ export function Upload({ token }: { token: string }) {
     setBusy(true);
     setStatus(null);
     try {
+      if (!file) {
+        const sample = await fetch('/orion-release-policy.pdf');
+        if (!sample.ok) throw new Error('Could not load the example PDF.');
+        file = new File([await sample.blob()], 'orion-release-policy.pdf', { type: 'application/pdf' });
+      }
       const body = new FormData();
       body.append('file', file);
       const res = await fetch('/api/upload', {
@@ -50,6 +59,7 @@ export function Upload({ token }: { token: string }) {
   }
 
   return (
+    <>
     <div
       className={`dropzone${dragging ? ' dragging' : ''}`}
       role="button"
@@ -87,5 +97,15 @@ export function Upload({ token }: { token: string }) {
         </p>
       )}
     </div>
+    <div className="mt-5 rounded-xl bg-indigo-50 p-4 text-sm text-slate-700">
+      <p className="font-semibold text-slate-900">Try a sample release policy</p>
+      <p className="my-2">Add a fictional two-page PDF to your account, then ask “How many approvals does an Orion release need?”</p>
+      <button type="button" disabled={busy || (status?.tone === 'ok' && status.text.startsWith('orion-release-policy.pdf'))}
+        onClick={() => void upload()} className="rounded-lg bg-indigo-700 px-3 py-2 font-medium text-white disabled:opacity-50">
+        Add sample PDF
+      </button>
+      <a href="/orion-release-policy.pdf" target="_blank" rel="noreferrer" className="ml-3 underline">Preview PDF</a>
+    </div>
+    </>
   );
 }

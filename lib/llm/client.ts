@@ -8,9 +8,9 @@ type MessageReply = { content?: string | null; tool_calls?: ToolCall[] };
 type ApiResponse = { choices?: { message?: MessageReply }[] };
 type StreamChunk = { choices?: { delta?: { content?: string } }[] };
 
-function requestBody(messages: LlmMessage[], options: ChatOptions, stream = false): string {
+function requestBody(model: string, messages: LlmMessage[], options: ChatOptions, stream = false): string {
   return JSON.stringify({
-    model: process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL,
+    model,
     temperature: options.temperature ?? 0.2,
     max_tokens: options.maxTokens,
     messages,
@@ -20,14 +20,33 @@ function requestBody(messages: LlmMessage[], options: ChatOptions, stream = fals
   });
 }
 
+export function createRouter(now = Date.now) {
+  const blocked = new Map<string, number>();
+  return async (models: string[], send: (model: string) => ReturnType<typeof fetchWithRetry>) => {
+    for (const model of new Set(models)) {
+      if ((blocked.get(model) ?? 0) > now()) continue;
+      const response = await send(model);
+      if (response.res.status !== 429) return response;
+      const header = response.res.headers.get('retry-after');
+      const delay = Number(header) * 1000 || Date.parse(header ?? '') - now();
+      blocked.set(model, now() + (delay > 0 ? delay : 60000));
+    }
+    throw new Error('Groq chat failed (429)');
+  };
+}
+
+const route = createRouter();
+
 async function post(messages: LlmMessage[], options: ChatOptions, stream = false) {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error('GROQ_API_KEY is missing; add it to .env.local');
-  return fetchWithRetry(GROQ_URL, {
+  const primary = process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL;
+  const fallback = process.env.GROQ_FALLBACK_MODEL?.trim() ?? 'openai/gpt-oss-20b';
+  return route([primary, fallback].filter(Boolean), model => fetchWithRetry(GROQ_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: requestBody(messages, options, stream),
-  });
+    body: requestBody(model, messages, options, stream),
+  }, false));
 }
 
 function clean(text: string): string {

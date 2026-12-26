@@ -9,8 +9,7 @@ function getLimiter(): Ratelimit | null {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
   const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (!url || !token) {
-    // local dev and ci can run without upstash; production must configure both variables
-    if (process.env.NODE_ENV === 'production') throw new Error('Upstash Redis env vars are missing.');
+    if (url || token) throw new Error('Incomplete Upstash configuration');
     return null;
   }
   // in-memory maps fail on serverless because every instance has its own copy, so counters live in redis
@@ -28,11 +27,26 @@ function clientIp(request: Request): string {
   return forwarded || request.headers.get('x-real-ip')?.trim() || 'local';
 }
 
+const windows = new Map<string, number[]>();
+export function localLimit(key: string, now: number) {
+  const cutoff = now - 60000;
+  if (!windows.has(key) && windows.size >= 5000) {
+    for (const [id, times] of windows.entries()) {
+      if (times[times.length - 1] <= cutoff) windows.delete(id);
+    }
+    if (windows.size >= 5000) return { success: false, reset: now + 60000 };
+  }
+  const hits = (windows.get(key) ?? []).filter(time => time > cutoff);
+  const success = hits.length < LIMIT;
+  if (success) hits.push(now);
+  windows.set(key, hits);
+  return { success, reset: hits[0] + 60000 };
+}
+
 export async function checkRateLimit(request: Request, scope: string): Promise<NextResponse | null> {
   const limiter = getLimiter();
-  if (!limiter) return null;
-
-  const result = await limiter.limit(`${scope}:${clientIp(request)}`);
+  const key = `${scope}:${clientIp(request)}`;
+  const result = limiter ? await limiter.limit(key) : localLimit(key, Date.now());
   if (result.success) return null;
 
   const retryAfter = Math.max(1, Math.ceil((result.reset - Date.now()) / 1000));

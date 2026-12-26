@@ -36,11 +36,11 @@ export async function runToolTurns(
       messages.push({ role: 'assistant', content: content || null, tool_calls: toolCalls });
       for (const call of toolCalls) {
         const args = parseArgs(call.function.arguments);
-        if (call.function.name === 'write_code' && typeof args.code === 'string' && args.code.trim()) {
-          // remember the latest code sent to write_code so the returned block matches the saved file
-          savedCode = stripFences(args.code);
-        }
+        const code = call.function.name === 'write_code' && typeof args.code === 'string'
+          ? stripFences(args.code) : undefined;
+        if (code !== undefined) args.code = code;
         const result = await callMcpTool(session.client, call.function.name, args);
+        if (result.ok && code) savedCode = code;
         tools.push({ name: call.function.name, ok: result.ok });
         // keep the log short so large files or generated code do not bloat the formatter prompt
         log.push(`${call.function.name}: ${result.ok ? 'ok' : 'failed'} - ${result.output}`.slice(0, 1000));

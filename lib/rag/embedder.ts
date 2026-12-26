@@ -2,7 +2,7 @@ import { fetchWithRetry } from '@/lib/http/retry';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DIMENSIONS = 768;
-const BATCH_SIZE = 100;
+const BATCH_SIZE = 50;
 
 export type EmbedTask = 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY';
 

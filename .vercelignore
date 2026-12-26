@@ -1,0 +1,6 @@
+.env*
+.agent-workspace
+.git
+.next
+node_modules
+*.tsbuildinfo

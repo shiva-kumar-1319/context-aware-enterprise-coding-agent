@@ -58,7 +58,7 @@ export function Workspace() {
           </ErrorBoundary>
         </section>
         <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">2. Ask with the documents</h2>
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-500">2. Ask or generate code</h2>
           <ErrorBoundary name="Chat">
             <Chat token={session.token} />
           </ErrorBoundary>

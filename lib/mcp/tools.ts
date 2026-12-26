@@ -1,4 +1,6 @@
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile, lstat } from 'node:fs/promises';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 export type ToolResult = { ok: boolean; output: string };
@@ -9,19 +11,41 @@ const MAX_READ = 12000;
 const MAX_SEARCH_RESULTS = 40;
 const MAX_SEARCH_FILE = 120_000;
 
-const root = () => path.resolve(process.env.AGENT_WORKSPACE ?? '.agent-workspace');
+const scope = new AsyncLocalStorage<string>();
+function root() {
+  const dir = scope.getStore();
+  if (!dir) throw new Error('Missing workspace');
+  return dir;
+}
 
-function safePath(input: unknown): string | null {
+export async function inWorkspace<T>(owner: string, task: () => Promise<T>) {
+  if (!/^[a-z0-9-]{1,64}$/i.test(owner)) throw new Error('Invalid owner');
+  const base = process.env.VERCEL ? path.join(tmpdir(), 'agent') : process.env.AGENT_WORKSPACE ?? '.agent-workspace';
+  const dir = path.resolve(base, 'users', owner);
+  await mkdir(dir, { recursive: true });
+  if ((await lstat(dir)).isSymbolicLink()) throw new Error('Invalid workspace');
+  return scope.run(dir, task);
+}
+
+async function safePath(input: unknown): Promise<string | null> {
   const workspace = root();
   if (typeof input !== 'string' || !input.trim()) return null;
+  if (path.isAbsolute(input) || input.includes(':')) return null;
   const full = path.resolve(workspace, input.trim());
   // model-chosen paths stay inside the workspace so traversal cannot read or overwrite app files
-  if (full !== workspace && !full.startsWith(workspace + path.sep)) return null;
+  if (!full.startsWith(workspace + path.sep)) return null;
+  for (let current = full; current !== workspace; current = path.dirname(current)) {
+    const info = await lstat(current).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (info?.isSymbolicLink()) return null;
+  }
   return full;
 }
 
 async function readFileTool(input: ToolInput): Promise<ToolResult> {
-  const full = safePath(input.path);
+  const full = await safePath(input.path);
   if (!full) return { ok: false, output: 'path must be relative and stay inside the agent workspace' };
   const text = await readFile(full, 'utf8');
   return { ok: true, output: text.slice(0, MAX_READ) };
@@ -59,7 +83,7 @@ async function searchCodebaseTool(input: ToolInput): Promise<ToolResult> {
 }
 
 async function writeCodeTool(input: ToolInput): Promise<ToolResult> {
-  const full = safePath(input.path);
+  const full = await safePath(input.path);
   if (!full) return { ok: false, output: 'path must be relative and stay inside the agent workspace' };
   if (typeof input.code !== 'string' || !input.code.trim()) return { ok: false, output: 'code is required' };
   await mkdir(path.dirname(full), { recursive: true });
@@ -82,6 +106,6 @@ export async function runTool(name: string, input: ToolInput): Promise<ToolResul
     return await tool.run(input);
   } catch (error) {
     // tool failures return ok:false data so the executor loop can record them and keep going
-    return { ok: false, output: error instanceof Error ? error.message : 'Tool failed.' };
+    return { ok: false, output: 'Workspace operation failed.' };
   }
 }

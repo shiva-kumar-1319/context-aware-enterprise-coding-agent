@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-26T09:36:12.294Z",
+  "platform": "win32",
+  "node": "v24.16.0",
+  "owners": 100,
+  "rounds": 5,
+  "operations": 1500,
+  "verifiedReadbacks": 500,
+  "crossOwnerDenials": 500,
+  "totalMs": 452,
+  "p95RoundMs": 110
+}

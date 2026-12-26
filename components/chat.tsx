@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { MessageBubble, type Message } from '@/components/message';
 import { readSse } from '@/lib/http/sse';
 import type { Source } from '@/lib/rag/retriever';
+import type { AgentRun } from '@/lib/agent/run';
 
 type TokenEvent = { token: string };
 type FinalEvent = { sources?: Source[] };
@@ -13,6 +14,7 @@ export function Chat({ token }: { token: string }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
+  const [agent, setAgent] = useState(false);
 
   function patchLast(patch: (message: Message) => Message) {
     setMessages((prev) => {
@@ -36,7 +38,7 @@ export function Chat({ token }: { token: string }) {
     ]);
 
     try {
-      const res = await fetch('/api/chat', {
+      const res = await fetch(agent ? '/api/agent' : '/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ question: text }),
@@ -44,6 +46,16 @@ export function Chat({ token }: { token: string }) {
       if (!res.ok || !res.body) {
         const data = (await res.json().catch(() => ({}))) as ErrorEvent;
         throw new Error(data.error ?? 'Chat request failed.');
+      }
+      if (agent) {
+        const result: Pick<AgentRun['final'], 'answer' | 'code'> & FinalEvent & Pick<AgentRun, 'iterations'> = await res.json();
+        const tools = result.iterations.flatMap(round => round.tools);
+        const activity = tools.map(tool => tool.name + (tool.ok ? ' ✓' : ' failed')).join(' · ');
+        patchLast(message => ({
+          ...message, content: result.answer, code: result.code,
+          sources: result.sources, streaming: false, activity: activity || 'No tools used',
+        }));
+        return;
       }
       await readSse<TokenEvent | FinalEvent | ErrorEvent>(res, (type, data) => {
         if (type === 'token') {
@@ -69,6 +81,12 @@ export function Chat({ token }: { token: string }) {
 
   return (
     <div className="chat">
+      <fieldset className="flex gap-4 text-sm font-medium" disabled={busy}>
+        <legend className="sr-only">Response mode</legend>
+        <label><input type="radio" name="mode" checked={!agent} onChange={() => setAgent(false)} /> Documents</label>
+        <label><input type="radio" name="mode" checked={agent} onChange={() => setAgent(true)} /> Coding agent</label>
+      </fieldset>
+      {agent && <p className="text-xs text-slate-600">The agent can read, search and write files in your temporary workspace. Save any code you want to keep.</p>}
       <div className="messages" aria-live="polite">
         {messages.length === 0 && (
           <p className="empty">Upload a pdf, then ask a question about the documents.</p>
@@ -82,13 +100,13 @@ export function Chat({ token }: { token: string }) {
         <input
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Ask about the documents"
+          placeholder={agent ? 'Describe a coding task' : 'Ask about the documents'}
           aria-label="Question"
           maxLength={2000}
           disabled={busy}
         />
         <button type="submit" disabled={busy || !question.trim()}>
-          Ask
+          {agent ? 'Run' : 'Ask'}
         </button>
       </form>
     </div>
