@@ -39,5 +39,6 @@ export function parseResult(data: unknown): ExecutionResult {
     answer,
     code,
     notes: typeof value.notes === 'string' ? value.notes.trim() : '',
+    tools: [],
   };
 }

@@ -1,41 +1,67 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Thinking } from '@/components/thinking';
-import type { AgentIteration, AgentSource } from '@/lib/agent/types';
+import { MessageBubble, type Message } from '@/components/message';
+import { readSse } from '@/lib/http/sse';
+import type { Source } from '@/lib/rag/retriever';
 
-type ChatResponse = { answer?: string; sources?: AgentSource[]; error?: string };
+type TokenEvent = { token: string };
+type FinalEvent = { sources?: Source[] };
+type ErrorEvent = { error?: string };
 
-type Message = { role: 'user' | 'assistant'; content: string; sources?: AgentSource[]; code?: string; rounds?: AgentIteration[] };
-
-export function Chat() {
+export function Chat({ token }: { token: string }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
+
+  function patchLast(patch: (message: Message) => Message) {
+    setMessages((prev) => {
+      if (!prev.length || prev[prev.length - 1].role !== 'assistant') return prev;
+      const next = [...prev];
+      next[next.length - 1] = patch(next[next.length - 1]);
+      return next;
+    });
+  }
 
   async function ask(event: FormEvent) {
     event.preventDefault();
     const text = question.trim();
     if (!text || busy) return;
-
-    setMessages((prev) => [...prev, { role: 'user', content: text }]);
     setQuestion('');
     setBusy(true);
+    setMessages((prev) => [
+      ...prev,
+      { role: 'user', content: text },
+      { role: 'assistant', content: '', sources: [], streaming: true },
+    ]);
+
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ question: text }),
       });
-      const data = (await res.json()) as ChatResponse;
-      if (!res.ok) throw new Error(data.error ?? 'Agent request failed.');
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', content: data.answer ?? '', sources: data.sources ?? [] },
-      ]);
+      if (!res.ok || !res.body) {
+        const data = (await res.json().catch(() => ({}))) as ErrorEvent;
+        throw new Error(data.error ?? 'Chat request failed.');
+      }
+      await readSse<TokenEvent | FinalEvent | ErrorEvent>(res, (type, data) => {
+        if (type === 'token') {
+          patchLast((message) => ({ ...message, content: message.content + (data as TokenEvent).token }));
+        } else if (type === 'final') {
+          patchLast((message) => ({ ...message, sources: (data as FinalEvent).sources ?? [], streaming: false }));
+        } else if (type === 'error') {
+          throw new Error((data as ErrorEvent).error ?? 'Chat stream failed.');
+        }
+      });
+      patchLast((message) => ({ ...message, streaming: false }));
     } catch (error) {
-      const content = error instanceof Error ? error.message : 'Agent request failed.';
-      setMessages((prev) => [...prev, { role: 'assistant', content }]);
+      const message = error instanceof Error ? error.message : 'Chat request failed.';
+      patchLast((last) => ({
+        ...last,
+        content: last.content ? `${last.content}\n\n${message}` : message,
+        streaming: false,
+      }));
     } finally {
       setBusy(false);
     }
@@ -43,41 +69,20 @@ export function Chat() {
 
   return (
     <div className="chat">
-      <div className="messages">
+      <div className="messages" aria-live="polite">
         {messages.length === 0 && (
-          <p className="empty">
-            Upload a pdf, then ask a question about the documents.
-          </p>
+          <p className="empty">Upload a pdf, then ask a question about the documents.</p>
         )}
         {messages.map((message, index) => (
-          <div key={index} className={`bubble ${message.role}`}>
-            {message.rounds && <Thinking rounds={message.rounds} />}
-            <p>{message.content}</p>
-            {message.code && <pre className="code"><code>{message.code}</code></pre>}
-            {message.sources && message.sources.length > 0 && (
-              <ul className="sources">
-                {message.sources.map((source) => (
-                  <li key={`${source.documentId}-${source.page}`}>
-                    {source.documentName} · p. {source.page}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <MessageBubble key={index} message={message} />
         ))}
-        {busy && (
-          <div className="bubble assistant loading" role="status" aria-live="polite">
-            <span className="spinner" aria-hidden="true" />
-            <span>Planning and running tools…</span>
-          </div>
-        )}
       </div>
 
       <form onSubmit={ask} aria-busy={busy}>
         <input
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Ask about the documents or request code"
+          placeholder="Ask about the documents"
           aria-label="Question"
           maxLength={2000}
           disabled={busy}

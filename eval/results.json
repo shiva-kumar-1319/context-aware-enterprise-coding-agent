@@ -1,0 +1,18 @@
+{
+  "status": "blocked",
+  "generatedAt": "2026-12-26",
+  "models": {
+    "chat": "openai/gpt-oss-120b",
+    "embedding": "gemini-embedding-2"
+  },
+  "corpus": {
+    "documents": 2,
+    "questions": 20
+  },
+  "reason": "Groq evaluation requests are blocked by the configured organization's 100 RPD limit.",
+  "retrieval": null,
+  "chatLatency": null,
+  "agent": null,
+  "indexing": null,
+  "details": []
+}

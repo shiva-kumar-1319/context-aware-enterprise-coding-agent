@@ -1,11 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   experimental: {
-    // keep unpdf and its bundled pdf.js worker outside the webpack bundle so vercel can load it from node_modules
-    serverComponentsExternalPackages: ['unpdf'],
-    // trace the package files for the upload function; the bundled worker is loaded dynamically and would be missed
+    // keep pdf-parse and its pdf.js/canvas runtime outside the webpack bundle so node can load them at runtime
+    serverComponentsExternalPackages: ['pdf-parse', 'pdfjs-dist', '@napi-rs/canvas'],
+    // trace the package files for the upload function; its worker and native canvas binding are loaded dynamically
     outputFileTracingIncludes: {
-      '/api/upload': ['./node_modules/unpdf/dist/**/*'],
+      '/api/upload': [
+        './node_modules/pdf-parse/**/*',
+        './node_modules/pdfjs-dist/**/*',
+        './node_modules/@napi-rs/**/*',
+      ],
     },
   },
   async headers() {

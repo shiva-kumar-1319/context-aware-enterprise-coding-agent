@@ -6,27 +6,21 @@ export type Plan = { steps: PlanStep[] };
 
 export type ExecutionStatus = 'done' | 'needs_replan';
 
+export type ToolOutcome = { name: string; ok: boolean };
+
 export type ExecutionResult = {
   status: ExecutionStatus;
   answer: string;
   code: string;
   notes: string;
+  tools: ToolOutcome[];
 };
 
-// one planner-executor round, kept so the ui can show the thinking trail before the answer
+// one planner-executor round, kept so the api and eval can report iteration counts and tool outcomes
 export type AgentIteration = {
   iteration: number;
   steps: PlanStep[];
   status: ExecutionStatus | 'forced';
   notes?: string;
-};
-
-export type AgentSource = { documentId: string; documentName: string; page: number };
-
-export type AgentResponse = {
-  answer?: string;
-  code?: string;
-  sources?: AgentSource[];
-  iterations?: AgentIteration[];
-  error?: string;
+  tools: ToolOutcome[];
 };

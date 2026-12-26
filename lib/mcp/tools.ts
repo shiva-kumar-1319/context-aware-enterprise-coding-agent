@@ -1,88 +1,87 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export type ToolResult = { ok: boolean; output: string };
+type ToolName = 'read_file' | 'search_codebase' | 'write_code';
+type ToolInput = Record<string, unknown>;
 
-export type McpTool = {
-  name: 'read_file' | 'search_codebase' | 'write_code';
-  description: string;
-  inputSchema: Record<string, unknown>;
-  run: (input: Record<string, unknown>) => Promise<ToolResult>;
-};
-
-// file tools stay inside a dedicated folder so a model-chosen path can never reach app code or secrets
-const WORKSPACE = path.resolve(process.env.AGENT_WORKSPACE ?? '.agent-workspace');
 const MAX_READ = 12000;
+const MAX_SEARCH_RESULTS = 40;
+const MAX_SEARCH_FILE = 120_000;
 
-function workspacePath(input: unknown): string | null {
+const root = () => path.resolve(process.env.AGENT_WORKSPACE ?? '.agent-workspace');
+
+function safePath(input: unknown): string | null {
+  const workspace = root();
   if (typeof input !== 'string' || !input.trim()) return null;
-  const full = path.resolve(WORKSPACE, input.trim());
-  if (full !== WORKSPACE && !full.startsWith(WORKSPACE + path.sep)) return null;
+  const full = path.resolve(workspace, input.trim());
+  // model-chosen paths stay inside the workspace so traversal cannot read or overwrite app files
+  if (full !== workspace && !full.startsWith(workspace + path.sep)) return null;
   return full;
 }
 
-function fail(message: string): ToolResult {
-  return { ok: false, output: message };
-}
-
-async function readFileTool(input: Record<string, unknown>): Promise<ToolResult> {
-  const full = workspacePath(input.path);
-  if (!full) return fail('path must be relative and stay inside the agent workspace');
+async function readFileTool(input: ToolInput): Promise<ToolResult> {
+  const full = safePath(input.path);
+  if (!full) return { ok: false, output: 'path must be relative and stay inside the agent workspace' };
   const text = await readFile(full, 'utf8');
   return { ok: true, output: text.slice(0, MAX_READ) };
 }
 
-// stub for day 2: there is no code index yet, so return a note the executor can record and move past
-async function searchCodebaseTool(input: Record<string, unknown>): Promise<ToolResult> {
-  const query = String(input.query ?? '').trim();
-  if (!query) return fail('query is required');
-  return { ok: true, output: `search_codebase is a stub until a code index exists; skipped "${query}".` };
+async function grep(dir: string, needle: string, matches: string[]): Promise<void> {
+  if (matches.length >= MAX_SEARCH_RESULTS) return;
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (matches.length >= MAX_SEARCH_RESULTS) return;
+    if (entry.name === 'node_modules' || entry.name === '.git' || entry.isSymbolicLink()) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await grep(full, needle, matches);
+      continue;
+    }
+    if (!entry.isFile() || (await stat(full)).size > MAX_SEARCH_FILE) continue;
+    const text = await readFile(full, 'utf8');
+    if (text.includes('\0')) continue;
+    const relative = path.relative(root(), full).replace(/\\/g, '/');
+    text.split('\n').forEach((line, index) => {
+      if (matches.length < MAX_SEARCH_RESULTS && line.toLowerCase().includes(needle)) {
+        matches.push(`${relative}:${index + 1}: ${line.trim().slice(0, 160)}`);
+      }
+    });
+  }
 }
 
-async function writeCodeTool(input: Record<string, unknown>): Promise<ToolResult> {
-  const full = workspacePath(input.path);
-  if (!full) return fail('path must be relative and stay inside the agent workspace');
-  if (typeof input.code !== 'string' || !input.code.trim()) return fail('code is required');
+async function searchCodebaseTool(input: ToolInput): Promise<ToolResult> {
+  const query = typeof input.query === 'string' ? input.query.trim() : '';
+  if (!query) return { ok: false, output: 'query is required' };
+  const matches: string[] = [];
+  await grep(root(), query.toLowerCase(), matches);
+  return { ok: true, output: matches.length ? matches.join('\n').slice(0, MAX_READ) : `No matches for "${query}".` };
+}
+
+async function writeCodeTool(input: ToolInput): Promise<ToolResult> {
+  const full = safePath(input.path);
+  if (!full) return { ok: false, output: 'path must be relative and stay inside the agent workspace' };
+  if (typeof input.code !== 'string' || !input.code.trim()) return { ok: false, output: 'code is required' };
   await mkdir(path.dirname(full), { recursive: true });
   await writeFile(full, input.code, 'utf8');
-  const relative = path.relative(WORKSPACE, full).replace(/\\/g, '/');
+  const relative = path.relative(root(), full).replace(/\\/g, '/');
   const lines = input.code.trimEnd().split('\n').length;
   return { ok: true, output: `Wrote ${relative} (${lines} lines)` };
 }
 
-export const tools: McpTool[] = [
-  {
-    name: 'read_file',
-    description: 'Read a text file from the agent workspace.',
-    inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
-    run: readFileTool,
-  },
-  {
-    name: 'search_codebase',
-    description: 'Search the codebase for a query (stub until a code index exists).',
-    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
-    run: searchCodebaseTool,
-  },
-  {
-    name: 'write_code',
-    description: 'Save generated code to a relative path in the agent workspace.',
-    inputSchema: {
-      type: 'object',
-      properties: { path: { type: 'string' }, code: { type: 'string' } },
-      required: ['path', 'code'],
-    },
-    run: writeCodeTool,
-  },
+const tools: { name: ToolName; run: (input: ToolInput) => Promise<ToolResult> }[] = [
+  { name: 'read_file', run: readFileTool },
+  { name: 'search_codebase', run: searchCodebaseTool },
+  { name: 'write_code', run: writeCodeTool },
 ];
 
-export async function callTool(name: string, args: unknown): Promise<ToolResult> {
+export async function runTool(name: string, input: ToolInput): Promise<ToolResult> {
   const tool = tools.find((candidate) => candidate.name === name);
-  if (!tool) return fail(`Unknown tool: ${name}`);
-  const input = args && typeof args === 'object' ? (args as Record<string, unknown>) : {};
+  if (!tool) return { ok: false, output: `Unknown tool: ${name}` };
   try {
     return await tool.run(input);
   } catch (error) {
-    // tool errors become ok:false data for the executor, never exceptions that end the request
-    return fail(error instanceof Error ? error.message : 'Tool failed.');
+    // tool failures return ok:false data so the executor loop can record them and keep going
+    return { ok: false, output: error instanceof Error ? error.message : 'Tool failed.' };
   }
 }

@@ -5,7 +5,7 @@ import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 type Status = { tone: 'ok' | 'error'; text: string };
 type UploadResponse = { name?: string; pages?: number; chunks?: number; error?: string };
 
-export function Upload() {
+export function Upload({ token }: { token: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -23,7 +23,11 @@ export function Upload() {
     try {
       const body = new FormData();
       body.append('file', file);
-      const res = await fetch('/api/upload', { method: 'POST', body });
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body,
+      });
       const data = (await res.json()) as UploadResponse;
       if (!res.ok) throw new Error(data.error ?? 'Upload failed.');
       setStatus({ tone: 'ok', text: `${data.name} indexed: ${data.pages} pages, ${data.chunks} chunks.` });
@@ -74,7 +78,7 @@ export function Upload() {
       />
       <strong>
         {busy && <span className="spinner" aria-hidden="true" />}
-        {busy ? 'Indexing pdf…' : 'Drop a pdf here, or click to browse'}
+        {busy ? 'Indexing pdf...' : 'Drop a pdf here, or click to browse'}
       </strong>
       <span>{(busy ? 'Extracting, chunking and embedding.' : 'It gets stored so chat can search it.') + ' Up to 4 MB.'}</span>
       {status && (
